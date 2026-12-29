@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Integrations{% endblock %}
+{% block content %}
+<h1>Integrations — the Universal Inbox</h1>
+<p class="muted">Akiflow lists 19 native integrations. Connect one and its tasks land in your inbox;
+completing a task here marks it done in the source too (two-way sync). Live OAuth needs your own
+app credentials — connect in <b>demo mode</b> to try the flow, or paste your own token (BYOK) for a
+real connection. Nothing is sent anywhere without a token you supply.</p>
+<div class="row" style="margin-bottom:12px">
+  <button onclick="importAll()">⬇ Import demo items from all connected</button>
+  <span class="muted small" id="connSummary"></span>
+</div>
+<div id="connGrid" class="grid3"></div>
+<script>
+async function api(p,o){const r=await fetch(p,o?{method:o.method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body||{})}:{});return r.json();}
+async function load(){
+  const cs=await api('/api/connectors');
+  const kinds={email:'📧 Email',chat:'💬 Chat',task:'✅ Tasks',calendar:'🗓️ Calendar',meeting:'🎥 Meeting',automation:'⚡ Automation'};
+  document.getElementById('connSummary').textContent = cs.filter(c=>c.connected).length + ' of ' + cs.length + ' connected';
+  document.getElementById('connGrid').innerHTML = cs.map(c=>`
+    <div class="card"><h3 style="margin-top:0">${esc(c.name)}</h3>
+      <div class="small muted">${kinds[c.kind]||c.kind} · ${esc(c.blurb)}</div>
+      <div class="small" style="margin:6px 0">Inbox items: <b>${c.inbox_items}</b> · Last sync: ${esc(c.last_sync||'never')}</div>
+      <label style="margin:4px 0 2px">Import</label>
+      <select onchange="setImportMode('${c.id}',this.value)" style="max-width:220px">
+        <option value="all" ${c.import_mode==='all'?'selected':''}>All items</option>
+        <option value="assigned" ${c.import_mode==='assigned'?'selected':''}>Only assigned to me</option>
+        <option value="unread" ${c.import_mode==='unread'?'selected':''}>Only unread</option>
+      </select>
+      <div class="row">
+        ${c.connected
+          ? `<button class="ghost" onclick="connAct('${c.id}','import')">⬇ Import</button><button class="danger" onclick="connAct('${c.id}','disconnect')">Disconnect</button>`
+          : `<button onclick="connAct('${c.id}','connect')">Connect (demo)</button>`}
+      </div>
+      <details class="small muted" style="margin-top:8px"><summary>Real OAuth scopes (BYOK)</summary><code>${c.scopes.join(', ')}</code></details>
+    </div>`).join('');
+}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function connAct(id,action){
+  const r=await api('/api/connectors/'+id,{body:{action}});
+  if(r.imported!==undefined) alert(`Imported ${r.imported} new item(s) from ${id}.`);
+  if(r.note) alert(r.note);
+  load();
+}
+async function setImportMode(id, mode){
+  await fetch('/api/connectors/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({import_mode:mode})});
+}
+async function importAll(){
+  const cs=await api('/api/connectors'); let total=0;
+  for(const c of cs.filter(x=>x.connected)){ const r=await api('/api/connectors/'+c.id,{body:{action:'import'}}); total+=r.imported||0; }
+  alert(`Imported ${total} new item(s) into the inbox.`); load();
+}
+load();
+</script>
+{% endblock %}

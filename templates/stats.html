@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Stats{% endblock %}
+{% block content %}
+<h1>Stats — how your time is spent</h1>
+<div id="totals" class="grid3"></div>
+<div class="card"><h2 style="margin-top:0">Last 7 days</h2><div id="perDay"></div></div>
+<div class="card"><h2 style="margin-top:0">By project</h2><div id="byProj"></div></div>
+<script>
+async function load(){
+  const s=await fetch('/api/stats?days=7').then(r=>r.json());
+  const t=s.totals;
+  document.getElementById('totals').innerHTML=`
+    <div class="card"><h2>${t.tasks}</h2><div class="muted">total tasks</div></div>
+    <div class="card"><h2>${t.done} (${t.completion_pct}%)</h2><div class="muted">completed</div></div>
+    <div class="card"><h2>${t.inbox}</h2><div class="muted">in the inbox</div></div>
+    <div class="card"><h2>${Math.round(t.focus_min_total/60*10)/10} h</h2><div class="muted">focus time logged</div></div>`;
+  document.getElementById('perDay').innerHTML='<table><tr><th>Day</th><th>Done</th><th>Planned</th><th>Focus</th><th>Progress</th></tr>'+
+    s.days.map(d=>`<tr><td>${d.date}</td><td>${d.done}</td><td>${d.planned}</td><td>${d.focus_min} min</td>
+    <td style="min-width:140px"><div class="bar"><i style="width:${d.planned?Math.round(100*d.done/d.planned):0}%"></i></div></td></tr>`).join('')+'</table>';
+  document.getElementById('byProj').innerHTML = s.by_project.length ?
+    '<table><tr><th>Project</th><th>Tasks</th><th>Done</th><th>Progress</th></tr>'+
+    s.by_project.map(p=>`<tr><td>${p.project}</td><td>${p.total}</td><td>${p.done}</td>
+    <td style="min-width:140px"><div class="bar"><i style="width:${p.total?Math.round(100*p.done/p.total):0}%"></i></div></td></tr>`).join('')+'</table>'
+    : '<p class="muted">No projects yet.</p>';
+}
+load();
+</script>
+{% endblock %}

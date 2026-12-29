@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<div class="grid2">
+<div class="card"><h2 style="margin-top:0">Planner</h2>
+  <label>Working hours start</label><input id="sWorkStart" type="time" value="09:00">
+  <label>Working hours end</label><input id="sWorkEnd" type="time" value="18:00">
+  <label>Primary calendar</label>
+  <select id="sCal"><option>Work</option><option>Personal</option><option>Family</option></select>
+  <label>Timezone</label><input id="sTz" value="Asia/Kolkata">
+  <label>Booking link slug</label><input id="sSlug" value="denny">
+  <div class="row" style="margin-top:12px"><button onclick="save()">Save settings</button>
+  <span class="muted small">Your booking page: <a id="bookLink" href="/book/denny" target="_blank">/book/denny</a></span></div>
+</div>
+<div class="card"><h2 style="margin-top:0">Aki — your LLM key (BYOK)</h2>
+  <p class="muted small">Aki is a local rule-based stand-in by default. Paste your own LLM API key
+  and it becomes the upgrade path for a live assistant. The key is stored only in your
+  local database, never sent anywhere by this app.</p>
+  <label>LLM API key</label><input id="sKey" type="password" placeholder="sk-… (optional)">
+  <div class="row" style="margin-top:12px"><button onclick="save()">Save key</button></div>
+  <h2>Availability (booking slots)</h2>
+  <p class="muted small">Weekday working blocks offered on your public booking page.</p>
+  <div id="availList"></div>
+  <h2>AI Workflows — automations</h2>
+  <p class="muted small">Rules that run when items arrive in the inbox. Example: Gmail items → auto-plan today.</p>
+  <div id="autoList"></div>
+  <div class="row">
+    <select id="autoSrc" style="max-width:160px"></select>
+    <select id="autoAct" style="max-width:180px">
+      <option value="auto_plan_today">Auto-plan today</option>
+      <option value="set_priority">Set priority P1</option>
+      <option value="add_tag">Add tag “inbox”</option>
+    </select>
+    <button onclick="addAuto()">Add rule</button>
+  </div>
+  <h2>Data</h2>
+  <div class="row"><a class="btn ghost" href="/api/export" target="_blank">⬇ Export JSON</a>
+  <button class="ghost" onclick="toggleDark()">🌙 Toggle dark mode</button></div>
+</div>
+</div>
+<script>
+async function api(p,o){const r=await fetch(p,o?{method:o.method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body||{})}:{});return r.json();}
+async function load(){
+  const s=await api('/api/settings');
+  document.getElementById('sWorkStart').value=s.work_start||'09:00';
+  document.getElementById('sWorkEnd').value=s.work_end||'18:00';
+  document.getElementById('sCal').value=s.primary_calendar||'Work';
+  document.getElementById('sTz').value=s.timezone||'Asia/Kolkata';
+  document.getElementById('sSlug').value=s.booking_slug||'denny';
+  document.getElementById('bookLink').href='/book/'+(s.booking_slug||'denny');
+  document.getElementById('bookLink').textContent='/book/'+(s.booking_slug||'denny');
+  const av=await api('/api/availability');
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  document.getElementById('availList').innerHTML=av.map(a=>`<div class="check"><span>${days[a.weekday]} ${Math.floor(a.start_min/60)}:${String(a.start_min%60).padStart(2,'0')}–${Math.floor(a.end_min/60)}:${String(a.end_min%60).padStart(2,'0')} · ${a.duration_min} min slots</span></div>`).join('')||'<p class="muted">No availability set.</p>';
+  // automations
+  let autos=[]; try{ autos=JSON.parse(s.automations||'[]'); }catch(_){}
+  const cs=await api('/api/connectors');
+  document.getElementById('autoSrc').innerHTML=cs.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('autoList').innerHTML=autos.map((a,i)=>`<div class="check"><span>When <b>${a.source}</b> → ${a.action}${a.value?' ('+a.value+')':''}</span>
+    <button class="ghost" onclick="delAuto(${i})">Remove</button></div>`).join('')||'<p class="muted">No rules yet.</p>';
+  window._autos=autos;
+}
+async function addAuto(){
+  const src=document.getElementById('autoSrc').value, act=document.getElementById('autoAct').value;
+  const autos=window._autos||[];
+  autos.push({source:src, action:act, value: act==='set_priority'?1:(act==='add_tag'?'inbox':null)});
+  await api('/api/settings',{body:{automations:JSON.stringify(autos)}});
+  alert('Rule added — it runs on the next import from '+src+'.'); load();
+}
+async function delAuto(i){
+  const autos=window._autos||[]; autos.splice(i,1);
+  await api('/api/settings',{body:{automations:JSON.stringify(autos)}}); load();
+}
+async function save(){
+  await api('/api/settings',{body:{
+    work_start:document.getElementById('sWorkStart').value,
+    work_end:document.getElementById('sWorkEnd').value,
+    primary_calendar:document.getElementById('sCal').value,
+    timezone:document.getElementById('sTz').value,
+    booking_slug:document.getElementById('sSlug').value,
+    llm_key:document.getElementById('sKey').value}});
+  alert('Settings saved.'); load();
+}
+function toggleDark(){ const h=document.documentElement;
+  const next=h.getAttribute('data-theme')==='dark'?'light':'dark';
+  h.setAttribute('data-theme',next); localStorage.setItem('il-theme',next); }
+load();
+</script>
+{% endblock %}

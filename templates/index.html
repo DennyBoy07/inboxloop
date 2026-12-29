@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+{% block title %}Planner{% endblock %}
+{% block content %}
+<h1>Today's plan <span class="muted small" id="todayLabel"></span></h1>
+<div class="row" style="margin-bottom:12px">
+  <button onclick="shiftDay(-1)">← Yesterday</button>
+  <button class="ghost" onclick="goToday()">Today</button>
+  <button onclick="shiftDay(1)">Tomorrow →</button>
+  <span class="tabs" style="margin:0">
+    <button id="viewDay" class="on" onclick="setView('day')">Day</button>
+    <button id="viewWeek" onclick="setView('week')">Week</button>
+    <button id="viewMonth" onclick="setView('month')">Month</button>
+  </span>
+  <button onclick="autoSchedule()">⚡ Auto-schedule</button>
+  <button class="ghost" onclick="magicReplan()" title="Move undone past blocks to the next free slot">🪄 Magic replan</button>
+  <button class="ghost" onclick="loadDemo()">Load demo data</button>
+  <span id="conflictBadge"></span>
+</div>
+
+<div class="grid2">
+  <div>
+    <div class="card">
+      <h2 style="margin-top:0">✍️ Quick add <span class="muted small">— plain English, like Akiflow</span></h2>
+      <div class="row">
+        <input id="quickAdd" placeholder="Call John tomorrow 3pm for 1 hour #sales @phone !high" style="flex:1">
+        <button onclick="quickAdd()">Add</button>
+      </div>
+      <div id="parsePreview" class="small muted" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">📥 Universal inbox <span class="muted small" id="inboxCount"></span></h2>
+      <div class="row" style="margin-bottom:8px">
+        <select id="inboxFilter" onchange="renderInbox()" style="max-width:200px">
+          <option value="">All sources</option>
+        </select>
+        <button class="ghost" onclick="bulkComplete()" title="Complete all selected">✓ Complete selected</button>
+        <button class="ghost" onclick="bulkSnooze()">💤 Snooze selected</button>
+      </div>
+      <div id="inboxList"><p class="muted">Loading inbox…</p></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">🎯 Today's top 3 goals</h2>
+      <div id="goalsList"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="goalInput" placeholder="Add a goal for today…" style="flex:1">
+        <button onclick="addGoal()">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2 style="margin-top:0">🗓️ <span id="calTitle">Calendar</span></h2>
+      <div class="row" style="margin-bottom:8px">
+        <input id="evTitle" placeholder="New event title" style="max-width:220px">
+        <input id="evStart" type="time" value="10:00" style="max-width:120px">
+        <input id="evEnd" type="time" value="10:30" style="max-width:120px">
+        <select id="evCal" style="max-width:130px"><option>Work</option><option>Personal</option><option>Family</option></select>
+        <input id="evConf" placeholder="Zoom link (optional)" style="max-width:200px">
+        <button onclick="addEvent()">+ Event</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <span class="small muted">Drag a project onto the calendar to block project time:</span>
+        <span id="projChips"></span>
+      </div>
+      <div id="calWrap"><p class="muted">Loading calendar…</p></div>
+      <div class="small muted" style="margin-top:8px">Drag a task from the inbox onto a time to block it.
+      Drag a calendar block to move it. Click a task to edit it (project, priority, duration, lock).
+      Red outline = scheduling conflict.</div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">🤖 Aki — your assistant <span class="pill src">local stand-in</span></h2>
+      <div class="chat" id="akiChat">
+        <div class="msg aki">Hi, I'm Aki. Ask me to brief your day, plan it, replan overdue work, or capture a task — e.g. “add Call John tomorrow 3pm for 1 hour”.</div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="akiInput" placeholder="Brief my day…" style="flex:1">
+        <button onclick="askAki()">Ask</button>
+      </div>
+      <div class="small muted">Aki here is a rule-based local stand-in (labelled in the UI). Add your own LLM key in Settings for a live assistant — no key is ever required.</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">⏱️ Time slots <span class="muted small">— recurring focus blocks, with task countdown</span></h2>
+  <div class="row">
+    <input id="slotTitle" placeholder="Deep work" style="max-width:220px">
+    <input id="slotStart" type="time" value="09:00" style="max-width:130px">
+    <input id="slotEnd" type="time" value="10:30" style="max-width:130px">
+    <select id="slotRec" style="max-width:150px">
+      <option value="">One-off</option><option value="daily">Daily</option>
+      <option value="weekdays">Weekdays</option><option value="weekly">Weekly</option>
+    </select>
+    <button onclick="addSlot()">Add time slot</button>
+  </div>
+  <div id="slotList" style="margin-top:10px"></div>
+</div>
+
+<div class="card hidden" id="editPanel">
+  <h2 style="margin-top:0">✏️ Edit task <span class="muted small" id="editIdLabel"></span></h2>
+  <div class="grid2">
+    <div><label>Title</label><input id="edTitle">
+      <label>Project</label><input id="edProject" placeholder="e.g. Launch">
+      <label>Tags (comma separated)</label><input id="edTags" placeholder="e.g. phone, urgent"></div>
+    <div><label>Priority</label>
+      <select id="edPrio"><option value="">—</option><option value="1">P1 high</option><option value="2">P2 medium</option><option value="3">P3 low</option></select>
+      <label>Duration (minutes)</label><input id="edDur" type="number" min="5" step="5" value="30">
+      <label>Date / time</label>
+      <div class="row"><input id="edDate" type="date" style="flex:1"><input id="edTime" type="time" style="max-width:130px"></div>
+      <label>Lock to calendar account</label>
+      <select id="edLock"><option value="">No lock</option><option>Work</option><option>Personal</option><option>Family</option></select></div>
+  </div>
+  <div class="row" style="margin-top:10px"><button onclick="saveEdit()">Save</button>
+  <button class="ghost" onclick="document.getElementById('editPanel').classList.add('hidden')">Cancel</button></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let curDate = new Date(); let view = 'day'; let selected = new Set();
+function iso(d){ return d.toISOString().slice(0,10); }
+function fmtDate(d){ return d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}); }
+function shiftDay(n){ curDate.setDate(curDate.getDate()+n); renderAll(); }
+function goToday(){ curDate = new Date(); renderAll(); }
+function setView(v){ view=v;
+  document.getElementById('viewDay').classList.toggle('on',v==='day');
+  document.getElementById('viewWeek').classList.toggle('on',v==='week');
+  document.getElementById('viewMonth').classList.toggle('on',v==='month');
+  renderCalendar(); }
+async function api(p, o){ const r = await fetch(p, o ? {method:o.method||'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(o.body||{})} : {});
+  if(!r.ok){ const e = await r.json().catch(()=>({})); throw new Error(e.error||r.statusText); } return r.json(); }
+function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function prioPill(p){ return p===1?'<span class="pill p1">P1 high</span>':p===2?'<span class="pill p2">P2 med</span>':p===3?'<span class="pill p3">P3 low</span>':''; }
+
+async function renderInbox(){
+  const src = document.getElementById('inboxFilter').value;
+  const items = await api('/api/inbox' + (src ? '?source='+src : ''));
+  document.getElementById('inboxCount').textContent = items.length ? `(${items.length} unprocessed)` : '(empty — inbox zero 🎉)';
+  document.getElementById('inboxList').innerHTML = items.map(t => `
+    <div class="task" draggable="true" data-id="${t.id}" ondragstart="event.dataTransfer.setData('text/plain',${t.id})">
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:0">
+        <input type="checkbox" style="width:auto;margin-top:3px" onchange="toggleSel(${t.id},this.checked)">
+        <span style="flex:1"><span class="t-title">${esc(t.title)}</span>
+        <span class="t-meta">${t.source?`<span class="pill src">${esc(t.source)}</span>`:''}${prioPill(t.priority)}
+          <span>⏱ ${t.duration_min||30} min</span>${t.project?`<span>#${esc(t.project)}</span>`:''}
+          ${t.planned_date?`<span>📅 ${t.planned_date}${t.planned_time?' '+t.planned_time:''}</span>`:''}</span>
+        ${t.description?`<div class="small muted">${esc(t.description)}</div>`:''}
+        <span class="t-actions">
+          <button onclick="editTask(${t.id})">✏️ Edit</button>
+          <button onclick="planTask(${t.id})">📅 Plan today</button>
+          <button onclick="snoozeTask(${t.id})">💤 Snooze</button>
+          <button onclick="completeTask(${t.id})">✓ Done</button>
+          <button class="ghost" onclick="deleteTask(${t.id})">Delete</button>
+        </span></span>
+      </label>
+    </div>`).join('') || '<p class="muted">Inbox is empty. Connect a tool on the Integrations page or load demo data.</p>';
+}
+function toggleSel(id,on){ on?selected.add(id):selected.delete(id); }
+async function bulkComplete(){ if(!selected.size) return alert('Select tasks first (checkbox).');
+  await api('/api/tasks/bulk',{body:{ids:[...selected],action:'complete'}}); selected.clear(); renderAll(); }
+async function bulkSnooze(){ if(!selected.size) return alert('Select tasks first (checkbox).');
+  const d = new Date(); d.setDate(d.getDate()+1);
+  await api('/api/tasks/bulk',{body:{ids:[...selected],action:'snooze',until:iso(d)}}); selected.clear(); renderAll(); }
+async function planTask(id){ await api('/api/tasks/'+id,{method:'PATCH',body:{status:'planned',planned_date:iso(curDate)}}); renderAll(); }
+async function snoozeTask(id){ const d=new Date(); d.setDate(d.getDate()+1);
+  await api('/api/tasks/'+id,{method:'PATCH',body:{planned_date:iso(d),status:'planned'}}); renderAll(); }
+async function completeTask(id){ await api('/api/tasks/'+id,{method:'PATCH',body:{status:'done'}}); renderAll(); }
+async function deleteTask(id){ if(!confirm('Delete this task?')) return;
+  await api('/api/tasks/'+id,{method:'DELETE'}); renderAll(); }
+
+async function renderCalendar(){
+  const day = iso(curDate);
+  document.getElementById('todayLabel').textContent = '— ' + fmtDate(curDate);
+  document.getElementById('calTitle').textContent = view==='day' ? fmtDate(curDate) : 'This week';
+  const [events, tasks, slots, conf] = await Promise.all([
+    api('/api/events?date='+day), api('/api/tasks?date='+day),
+    api('/api/time-slots?date='+day), api('/api/conflicts?date='+day)]);
+  const conflicts = new Set(); conf.conflicts.forEach(c=>{conflicts.add(c.a.kind+':'+c.a.id);conflicts.add(c.b.kind+':'+c.b.id);});
+  document.getElementById('conflictBadge').innerHTML = conf.conflicts.length ?
+    `<span class="pill p1">⚠ ${conf.conflicts.length} conflict(s)</span>` : '<span class="pill done">No conflicts</span>';
+  const ws=9*60, we=18*60, pxPerMin=48/60;
+  let hours=''; for(let h=ws/60; h<we/60; h++) hours+=`<div>${h}:00</div>`;
+  let blocks='';
+  const mk=(top,h,cls,label,sub,conflict,drag)=>`<div class="cal-block ${cls}${conflict?' conflict':''}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${drag}')" style="top:${top}px;height:${Math.max(h,20)}px" title="${esc(sub||'')}">${esc(label)}</div>`;
+  events.forEach(e=>{ blocks+=mk((e.start_min-ws)*pxPerMin,(e.end_min-e.start_min)*pxPerMin,'ev',e.title,`${e.start_min}–${e.end_min} · ${e.calendar||''}`,conflicts.has('event:'+e.id),'event:'+e.id); });
+  tasks.filter(t=>t.planned_time && t.status!=='done').forEach(t=>{ const s=t.planned_time.split(':').map(Number); const st=s[0]*60+s[1];
+    blocks+=mk((st-ws)*pxPerMin,(t.duration_min||30)*pxPerMin,'task',t.title,`${t.planned_time} · ${t.duration_min||30} min — click to edit`,conflicts.has('task:'+t.id),'task:'+t.id); });
+  slots.forEach(s=>{ blocks+=mk((s.start_min-ws)*pxPerMin,(s.end_min-s.start_min)*pxPerMin,'slot',`⏱ ${s.title} (${s.progress?s.progress.done+'/'+s.progress.total+' done':''})`,'',false,''); });
+  document.getElementById('calWrap').innerHTML = `<div class="cal-grid"><div class="cal-hours">${hours}</div>
+    <div class="cal-body" id="calBody" ondragover="event.preventDefault()" ondrop="dropOnCal(event)">${'<div class="cal-slot"></div>'.repeat(9)}${blocks}</div></div>`;
+  // week view: simple list
+  if(view==='week'){
+    let html='<table><tr><th>Day</th><th>Events</th><th>Tasks</th></tr>';
+    for(let i=0;i<7;i++){ const d=new Date(curDate); d.setDate(d.getDate()-d.getDay()+i+1);
+      const dd=iso(d);
+      const [ev,tk]=await Promise.all([api('/api/events?date='+dd),api('/api/tasks?date='+dd)]);
+      html+=`<tr><td>${d.toLocaleDateString(undefined,{weekday:'short',day:'numeric'})}</td>
+        <td>${ev.map(e=>esc(e.title)).join(', ')||'—'}</td><td>${tk.map(t=>esc(t.title)).join(', ')||'—'}</td></tr>`; }
+    document.getElementById('calWrap').innerHTML = html+'</table>';
+    return;
+  }
+  // month view: grid with counts per day
+  if(view==='month'){
+    const y=curDate.getFullYear(), m=curDate.getMonth();
+    const first=new Date(y,m,1); const startPad=(first.getDay()+6)%7; // Monday-first
+    const daysInMonth=new Date(y,m+1,0).getDate();
+    let html='<table><tr>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<th>${d}</th>`).join('')+'</tr><tr>';
+    for(let i=0;i<startPad;i++) html+='<td></td>';
+    for(let d=1;d<=daysInMonth;d++){
+      const dd=new Date(y,m,d); const ds=iso(dd);
+      const [ev,tk]=await Promise.all([api('/api/events?date='+ds),api('/api/tasks?date='+ds)]);
+      html+=`<td style="vertical-align:top;min-height:56px;cursor:pointer" onclick="curDate=new Date(${y},${m},${d});setView('day')">
+        <b>${d}</b><br><span class="small">${ev.length?ev.length+' 📅 ':''}${tk.length?tk.length+' ✅':''}</span></td>`;
+      if((startPad+d)%7===0 && d<daysInMonth) html+='</tr><tr>';
+    }
+    document.getElementById('calWrap').innerHTML = html+'</tr></table>';
+    return;
+  }
+}
+async function dropOnCal(ev){
+  ev.preventDefault();
+  const data = ev.dataTransfer.getData('text/plain'); if(!data) return;
+  const rect = document.getElementById('calBody').getBoundingClientRect();
+  const y = ev.clientY - rect.top; const mins = 9*60 + Math.max(0, Math.round(y/0.8/15)*15);
+  const hh = String(Math.floor(mins/60)).padStart(2,'0'), mm = String(mins%60).padStart(2,'0');
+  if(data.startsWith('project:')){
+    const proj = data.slice(8);
+    await api('/api/time-slots',{body:{title:proj+' focus', date:iso(curDate), start:hh+':'+mm,
+      end:String(Math.floor((mins+60)/60)).padStart(2,'0')+':'+String((mins+60)%60).padStart(2,'0'), project:proj}});
+    renderAll(); return;
+  }
+  if(data.startsWith('event:')){
+    const id = data.slice(6);
+    const e = await api('/api/events?date='+iso(curDate)).then(l=>l.find(x=>x.id==id));
+    if(e){ const dur=e.end_min-e.start_min;
+      await api('/api/events/'+id,{method:'PATCH',body:{start:hh+':'+mm,
+        end:String(Math.floor((mins+dur)/60)).padStart(2,'0')+':'+String((mins+dur)%60).padStart(2,'0')}}); }
+    renderAll(); return;
+  }
+  if(data.startsWith('task:')){
+    const id = data.slice(5);
+    await api('/api/tasks/'+id,{method:'PATCH',body:{status:'planned',planned_date:iso(curDate),planned_time:hh+':'+mm}});
+    renderAll(); return;
+  }
+  // inbox task drag (plain id)
+  await api('/api/tasks/'+data,{method:'PATCH',body:{status:'planned',planned_date:iso(curDate),planned_time:hh+':'+mm}});
+  renderAll();
+}
+async function addEvent(){
+  const t=document.getElementById('evTitle').value.trim(); if(!t) return alert('Give the event a title.');
+  await api('/api/events',{body:{title:t, date:iso(curDate),
+    start:document.getElementById('evStart').value, end:document.getElementById('evEnd').value,
+    calendar:document.getElementById('evCal').value, conference:document.getElementById('evConf').value}});
+  document.getElementById('evTitle').value=''; document.getElementById('evConf').value='';
+  renderAll();
+}
+async function loadProjChips(){
+  const ps=await api('/api/projects');
+  document.getElementById('projChips').innerHTML=ps.map(p=>
+    `<span class="pill" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','project:${esc(p.name)}')"
+      style="background:${esc(p.color)};color:#fff;cursor:grab">#${esc(p.name)}</span>`).join('')
+    || '<span class="muted small">No projects yet — add one via Quick Add with #project.</span>';
+}
+let editingId=null;
+async function editTask(id){
+  const t=await api('/api/tasks/'+id);
+  editingId=id;
+  document.getElementById('editIdLabel').textContent='#'+id;
+  document.getElementById('edTitle').value=t.title||'';
+  document.getElementById('edProject').value=t.project||'';
+  document.getElementById('edTags').value=(t.tags_list||[]).join(', ');
+  document.getElementById('edPrio').value=t.priority||'';
+  document.getElementById('edDur').value=t.duration_min||30;
+  document.getElementById('edDate').value=t.planned_date||'';
+  document.getElementById('edTime').value=t.planned_time||'';
+  document.getElementById('edLock').value=t.locked_calendar||'';
+  document.getElementById('editPanel').classList.remove('hidden');
+  document.getElementById('editPanel').scrollIntoView({behavior:'smooth'});
+}
+async function saveEdit(){
+  if(!editingId) return;
+  await api('/api/tasks/'+editingId,{method:'PATCH',body:{
+    title:document.getElementById('edTitle').value.trim(),
+    project:document.getElementById('edProject').value.trim(),
+    tags:document.getElementById('edTags').value.split(',').map(s=>s.trim()).filter(Boolean),
+    priority:document.getElementById('edPrio').value?parseInt(document.getElementById('edPrio').value):null,
+    duration_min:parseInt(document.getElementById('edDur').value)||30,
+    planned_date:document.getElementById('edDate').value||null,
+    planned_time:document.getElementById('edTime').value||null,
+    locked_calendar:document.getElementById('edLock').value}});
+  document.getElementById('editPanel').classList.add('hidden');
+  editingId=null; renderAll();
+}
+async function renderGoals(){
+  const list = await api('/api/goals?date='+iso(curDate));
+  document.getElementById('goalsList').innerHTML = list.map(g=>`
+    <label class="check"><input type="checkbox" ${g.done?'checked':''} onchange="toggleGoal(${g.id},this.checked)">
+    <span style="${g.done?'text-decoration:line-through;opacity:.6':''}">${esc(g.title)}</span></label>`).join('')
+    || '<p class="muted">No goals yet — pick 2–3 key tasks for today.</p>';
+}
+async function addGoal(){ const v=document.getElementById('goalInput').value.trim(); if(!v) return;
+  await api('/api/goals',{body:{title:v,date:iso(curDate)}}); document.getElementById('goalInput').value=''; renderGoals(); }
+async function toggleGoal(id,on){ await api('/api/goals/'+id,{method:'PATCH',body:{done:on}}); renderGoals(); }
+async function renderSlots(){
+  const slots = await api('/api/time-slots?date='+iso(curDate));
+  document.getElementById('slotList').innerHTML = slots.map(s=>`
+    <div class="task"><span class="t-title">⏱ ${esc(s.title)}</span>
+    <span class="t-meta"><span>${Math.floor(s.start_min/60)}:${String(s.start_min%60).padStart(2,'0')}–${Math.floor(s.end_min/60)}:${String(s.end_min%60).padStart(2,'0')}</span>
+    ${s.recurrence?`<span>🔁 ${esc(s.recurrence)}</span>`:''}<span>Tasks: ${s.progress?s.progress.done+'/'+s.progress.total+' done ('+s.progress.pct+'%)':''}</span></span>
+    <span class="t-actions"><button class="ghost" onclick="deleteSlot(${s.id})">Delete</button></span></div>`).join('')
+    || '<p class="muted">No time slots for this day yet.</p>';
+}
+async function addSlot(){ const t=document.getElementById('slotTitle').value.trim()||'Focus time';
+  await api('/api/time-slots',{body:{title:t,date:iso(curDate),start:document.getElementById('slotStart').value,
+    end:document.getElementById('slotEnd').value,recurrence:document.getElementById('slotRec').value}}); renderSlots(); }
+async function deleteSlot(id){ await api('/api/time-slots/'+id,{method:'DELETE'}); renderSlots(); }
+async function quickAdd(){ const v=document.getElementById('quickAdd').value.trim(); if(!v) return;
+  const t = await api('/api/tasks',{body:{text:v}}); document.getElementById('quickAdd').value='';
+  document.getElementById('parsePreview').textContent='';
+  renderAll(); }
+async function autoSchedule(){ const r=await api('/api/auto-schedule',{body:{date:iso(curDate)}});
+  alert(`Auto-scheduled ${r.placed.length} task(s)${r.unplaced.length?`, ${r.unplaced.length} did not fit today`:''}.`); renderAll(); }
+async function magicReplan(){ const r=await api('/api/magic-replan',{body:{date:iso(curDate)}});
+  alert(`Magic replan moved ${r.count} undone task(s) to free slots.`); renderAll(); }
+async function loadDemo(){ await api('/api/demo',{}); renderAll(); }
+async function askAki(){ const inp=document.getElementById('akiInput'); const v=inp.value.trim(); if(!v) return;
+  const chat=document.getElementById('akiChat');
+  chat.innerHTML+=`<div class="msg me">${esc(v)}</div>`; inp.value='';
+  const r=await api('/api/aki',{body:{message:v}});
+  chat.innerHTML+=`<div class="msg aki">${esc(r.reply).replace(/\n/g,'<br>')}</div>`;
+  chat.scrollTop=chat.scrollHeight; }
+document.getElementById('akiInput').addEventListener('keydown',e=>{ if(e.key==='Enter') askAki(); });
+document.getElementById('quickAdd').addEventListener('input', async e=>{
+  const v=e.target.value.trim(); if(v.length<4){ document.getElementById('parsePreview').textContent=''; return; }
+  try{ const p=await api('/api/parse',{body:{text:v}});
+    document.getElementById('parsePreview').textContent =
+      `→ "${p.title}"` + (p.date?` · ${p.date}`:'') + (p.time?` · ${p.time[0]}:${String(p.time[1]).padStart(2,'0')}`:'') +
+      ` · ${p.duration_min} min` + (p.project?` · #${p.project}`:'') + (p.tags.length?` · @${p.tags.join(' @')}`:'') +
+      (p.priority?` · P${p.priority}`:'') + (p.recurrence?` · 🔁 ${p.recurrence}`:'');
+  }catch(_){} });
+document.getElementById('quickAdd').addEventListener('keydown',e=>{ if(e.key==='Enter') quickAdd(); });
+document.getElementById('goalInput').addEventListener('keydown',e=>{ if(e.key==='Enter') addGoal(); });
+async function loadSources(){ const cs=await api('/api/connectors');
+  const sel=document.getElementById('inboxFilter');
+  cs.forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=c.name; sel.appendChild(o); }); }
+async function renderAll(){ await Promise.all([renderInbox(), renderCalendar(), renderGoals(), renderSlots(), loadProjChips()]); }
+loadSources().then(renderAll);
+</script>
+{% endblock %}

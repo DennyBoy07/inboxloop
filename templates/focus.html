@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Focus{% endblock %}
+{% block content %}
+<h1>Focus mode — one task at a time</h1>
+<div class="card">
+  <div class="row">
+    <select id="focusTask" style="flex:1"></select>
+    <select id="focusLen" style="max-width:130px">
+      <option value="25">25 min</option><option value="50">50 min</option><option value="90">90 min</option>
+    </select>
+    <button id="focusStart" onclick="startFocus()">▶ Start focus</button>
+    <button class="danger" id="focusStop" onclick="stopFocus()" disabled>■ Stop &amp; log</button>
+  </div>
+  <h2 id="focusClock" style="font-size:42px;margin:16px 0 4px">25:00</h2>
+  <div class="muted small" id="focusLabel">Pick a task, start the timer, do only that one thing.</div>
+</div>
+<div class="card"><h2 style="margin-top:0">Recent focus sessions</h2><div id="sessions"></div></div>
+<script>
+let timer=null, remain=25*60, curTask=null, startedAt=null;
+async function api(p,o){const r=await fetch(p,o?{method:o.method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body||{})}:{});return r.json();}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function loadTasks(){
+  const ts=await api('/api/tasks?status=planned');
+  const sel=document.getElementById('focusTask');
+  sel.innerHTML=ts.map(t=>`<option value="${t.id}">${esc(t.title)} (${t.duration_min||30} min)</option>`).join('')
+    || '<option value="">No planned tasks — plan one first</option>';
+}
+function fmt(s){ return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+function startFocus(){
+  const id=document.getElementById('focusTask').value; if(!id) return alert('Plan a task first.');
+  curTask=id; remain=parseInt(document.getElementById('focusLen').value)*60; startedAt=new Date().toISOString();
+  document.getElementById('focusClock').textContent=fmt(remain);
+  document.getElementById('focusLabel').textContent='Focusing on: '+document.getElementById('focusTask').selectedOptions[0].textContent;
+  document.getElementById('focusStart').disabled=true; document.getElementById('focusStop').disabled=false;
+  timer=setInterval(()=>{ remain--; document.getElementById('focusClock').textContent=fmt(Math.max(remain,0));
+    if(remain<=0){ stopFocus(true); alert('Focus session complete — nice work!'); } },1000);
+}
+async function stopFocus(done){
+  if(timer) clearInterval(timer); timer=null;
+  const total=parseInt(document.getElementById('focusLen').value);
+  const mins=done?total:Math.max(1, Math.round((total*60-remain)/60));
+  if(curTask) await api('/api/focus',{body:{task_id:parseInt(curTask), started_at:startedAt, minutes:mins, mode:'focus'}});
+  document.getElementById('focusStart').disabled=false; document.getElementById('focusStop').disabled=true;
+  document.getElementById('focusClock').textContent=fmt(total*60);
+  document.getElementById('focusLabel').textContent=`Logged ${mins} min of focus time.`;
+  curTask=null; loadSessions();
+}
+async function loadSessions(){
+  const ss=await api('/api/focus');
+  document.getElementById('sessions').innerHTML=ss.map(s=>`<div class="check"><span>⏱ ${s.minutes} min · ${esc(s.started_at||'')} · task #${s.task_id||'—'}</span></div>`).join('')
+    || '<p class="muted">No focus sessions yet.</p>';
+}
+loadTasks(); loadSessions();
+</script>
+{% endblock %}

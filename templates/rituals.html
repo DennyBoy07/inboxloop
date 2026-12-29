@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Rituals{% endblock %}
+{% block content %}
+<h1>Daily rituals</h1>
+<p class="muted">Akiflow's structured routines: plan the day in the morning, shut it down in the evening.</p>
+<div class="grid2">
+  <div class="card"><h2 style="margin-top:0">🌅 Daily Planning</h2><div id="planList"></div>
+    <div class="row" style="margin-top:10px"><button onclick="saveRitual('planning')">Mark planning done</button></div></div>
+  <div class="card"><h2 style="margin-top:0">🌇 Daily Shutdown</h2><div id="shutList"></div>
+    <div class="row" style="margin-top:10px"><button onclick="saveRitual('shutdown')">Mark shutdown done</button></div></div>
+</div>
+<div class="card"><h2 style="margin-top:0">📝 Meeting Assistant <span class="pill src">local stand-in</span></h2>
+<p class="muted small">Akiflow's $19/mo add-on joins live calls and writes transcripts, summaries and action items.
+Here, paste a transcript and get the summary + action items — turn them into tasks in one click.
+A live bot join is a BYOK slot.</p>
+<input id="mtTitle" placeholder="Meeting title" value="Weekly sync">
+<textarea id="mtText" rows="6" placeholder="Paste the transcript here… e.g. Priya: TODO send the budget sheet by Friday. Aarav: I will review the pricing page."></textarea>
+<div class="row" style="margin-top:8px"><button onclick="makeNotes()">Summarise + extract actions</button></div>
+<div id="mtOut" style="margin-top:10px"></div></div>
+<script>
+async function api(p,o){const r=await fetch(p,o?{method:o.method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body||{})}:{});return r.json();}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+let plan=[], shut=[];
+async function load(){
+  const p=await api('/api/rituals/planning',{method:'POST',body:{}});
+  const s=await api('/api/rituals/shutdown',{method:'POST',body:{}});
+  plan=p.items||[]; shut=s.items||[];
+  document.getElementById('planList').innerHTML=plan.map((it,i)=>`
+    <label class="check"><input type="checkbox" ${it.checked?'checked':''} onchange="plan[${i}].checked=this.checked">
+    <span>${esc(it.label)}</span></label>`).join('');
+  document.getElementById('shutList').innerHTML=shut.map((it,i)=>`
+    <label class="check"><input type="checkbox" ${it.checked?'checked':''} onchange="shut[${i}].checked=this.checked">
+    <span>${esc(it.label)}</span></label>`).join('');
+}
+async function saveRitual(kind){
+  const items = kind==='planning'?plan:shut;
+  await api('/api/rituals/'+kind,{method:'POST',body:{items, done: items.every(i=>i.checked)}});
+  alert(kind==='planning'?'Planning ritual saved. Have a focused day!':'Shutdown complete. See you tomorrow!');
+  load();
+}
+async function makeNotes(){
+  const t=document.getElementById('mtText').value.trim(); if(!t) return alert('Paste a transcript first.');
+  const n=await api('/api/meeting-notes',{body:{title:document.getElementById('mtTitle').value, transcript:t}});
+  document.getElementById('mtOut').innerHTML=`<div class="notice"><b>Summary:</b> ${esc(n.summary)}</div>
+    <h3>Action items</h3>${(n.action_items||[]).map(a=>`<div class="check"><span>• ${esc(a)}</span></div>`).join('')||'<p class="muted">No action items found.</p>'}
+    <button onclick="toTasks(${n.id})">➕ Turn action items into tasks</button>`;
+}
+async function toTasks(id){ const r=await api('/api/meeting-notes/'+id+'/to-tasks',{});
+  alert(`Created ${r.created.length} task(s) in the inbox.`); }
+load();
+</script>
+{% endblock %}

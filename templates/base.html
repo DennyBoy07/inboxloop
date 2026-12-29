@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}InboxLoop{% endblock %} — free Akiflow clone</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="manifest" href="/static/manifest.json">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">📥 InboxLoop</a>
+  <nav>
+    <a href="/">Planner</a>
+    <a href="/integrations">Integrations</a>
+    <a href="/rituals">Rituals</a>
+    <a href="/stats">Stats</a>
+    <a href="/focus">Focus</a>
+    <a href="/team">Team</a>
+    <a href="/settings">Settings</a>
+    <a href="/help">Help</a>
+  </nav>
+  <button id="cmdkBtn" class="cmdk-btn" title="Command bar (Ctrl+K)">⌘K</button>
+  <button id="darkBtn" class="icon-btn" title="Dark mode">🌙</button>
+</header>
+<main class="wrap">{% block content %}{% endblock %}</main>
+<footer class="foot">
+  InboxLoop v{{ version }} — free Akiflow clone. MIT licence. Your data stays in
+  your own SQLite file; nothing phones home. Aki is a local rule-based stand-in;
+  add your own LLM key in Settings for a live assistant.
+</footer>
+<div id="cmdk" class="cmdk hidden">
+  <div class="cmdk-box">
+    <input id="cmdkInput" placeholder="Type a task in plain English, or a command…  (e.g. Call John tomorrow 3pm for 1 hour #sales @phone)">
+    <div id="cmdkHint" class="cmdk-hint">Try: <code>#project</code> <code>@tag</code> <code>!high</code> <code>for 1 hour</code> <code>next Monday 2pm</code> · Commands: <code>plan</code> <code>ritual</code> <code>focus</code> <code>stats</code></div>
+    <div id="cmdkPreview" class="cmdk-preview"></div>
+    <div class="cmdk-actions"><button id="cmdkAdd">Add to inbox ⏎</button><button id="cmdkClose">Close (Esc)</button></div>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

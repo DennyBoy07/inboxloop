@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Help{% endblock %}
+{% block content %}
+<h1>Help &amp; keyboard shortcuts</h1>
+<div class="grid2">
+<div class="card"><h2 style="margin-top:0">The InboxLoop loop</h2>
+<ol>
+<li><b>Capture</b> — everything lands in the Universal Inbox: connect Gmail, Slack, Notion, Asana, Jira, GitHub… or type it in plain English in Quick Add.</li>
+<li><b>Process</b> — clear the inbox to zero: plan it onto the calendar, snooze it, or complete it. Bulk actions do many at once.</li>
+<li><b>Time-block</b> — drag tasks onto the calendar, or hit ⚡ Auto-schedule and let the planner fill your free slots around meetings.</li>
+<li><b>Focus</b> — one task at a time, with a timer. Undone blocks get moved by the 🪄 Magic replan button.</li>
+<li><b>Rituals</b> — plan in the morning, shut down in the evening.</li>
+</ol>
+<p class="muted small">Aki (🤖 on the Planner page) briefs your day, plans it, replans overdue work, and captures tasks from text. It is a local rule-based stand-in — add your own LLM key in Settings for a live assistant.</p></div>
+<div class="card"><h2 style="margin-top:0">Keyboard shortcuts</h2>
+<table>
+<tr><td><span class="kbd">Ctrl/⌘ K</span></td><td>Command bar / quick add</td></tr>
+<tr><td><span class="kbd">N</span></td><td>New task (opens command bar)</td></tr>
+<tr><td><span class="kbd">/</span></td><td>Focus the quick-add box</td></tr>
+<tr><td><span class="kbd">G</span> then <span class="kbd">D</span></td><td>Go to today</td></tr>
+<tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>Previous / next day</td></tr>
+<tr><td><span class="kbd">Esc</span></td><td>Close the command bar</td></tr>
+<tr><td><span class="kbd">?</span></td><td>This help page</td></tr>
+</table>
+<h2>Special characters in Quick Add</h2>
+<p><code>#project</code> sets the project · <code>@tag</code> adds a tag · <code>!high</code> / <code>!low</code> sets priority ·
+<code>for 1 hour</code> / <code>30 min</code> sets duration · <code>tomorrow 3pm</code>, <code>next Monday 2pm</code>, <code>every week</code> set date and recurrence.</p></div>
+</div>
+<div class="card"><h2 style="margin-top:0">MCP — let your AI agent drive the planner</h2>
+<p class="muted">InboxLoop exposes the same 19-tool MCP surface as Akiflow's hosted MCP server, over JSON-RPC 2.0 at <code>POST /mcp</code>.
+Point any MCP client at it (Claude, ChatGPT, Cursor) — <a href="/mcp/tools">see the tool list</a>. Example:</p>
+<pre class="small">curl -X POST http://127.0.0.1:5000/mcp -H 'Content-Type: application/json' -d '{
+  "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": {"name": "create_task", "arguments": {"text": "Call John tomorrow 3pm for 1 hour"}}
+}'</pre></div>
+{% endblock %}

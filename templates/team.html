@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Team{% endblock %}
+{% block content %}
+<h1>Team</h1>
+<p class="muted">Akiflow's Teams plan is custom-priced with one admin paying for all seats.
+InboxLoop teams are free — shared availability, team schedule view, and no billing at all.</p>
+<div class="card"><h2 style="margin-top:0">Members</h2><div id="members"></div>
+  <div class="row" style="margin-top:10px">
+    <input id="mName" placeholder="Name" style="max-width:200px">
+    <input id="mEmail" placeholder="Email" style="max-width:240px">
+    <select id="mRole" style="max-width:140px"><option>member</option><option>admin</option><option>viewer</option></select>
+    <button onclick="addMember()">Invite member</button>
+  </div></div>
+<div class="card"><h2 style="margin-top:0">Team schedule</h2>
+<p class="muted">Shared availability for today — everyone sees the same calendar. (Demo: one member.)</p>
+<div id="teamSched"></div></div>
+<div class="card"><h2 style="margin-top:0">Billing</h2>
+<p><b>$0 — always free.</b> No per-seat pricing, no admin checkout, no SSO upsell.</p></div>
+<script>
+async function api(p,o){const r=await fetch(p,o?{method:o.method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body||{})}:{});return r.json();}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function load(){
+  const t=await api('/api/team');
+  document.getElementById('members').innerHTML=t.members.map(m=>`
+    <div class="check"><span style="width:14px;height:14px;border-radius:50%;background:${esc(m.color)};display:inline-block"></span>
+    <span><b>${esc(m.name)}</b> · ${esc(m.email)} · ${esc(m.role)}</span></div>`).join('');
+  const ev=await api('/api/events?date='+new Date().toISOString().slice(0,10));
+  document.getElementById('teamSched').innerHTML=ev.map(e=>`<div class="check"><span>🗓️ ${esc(e.title)} — ${Math.floor(e.start_min/60)}:${String(e.start_min%60).padStart(2,'0')}–${Math.floor(e.end_min/60)}:${String(e.end_min%60).padStart(2,'0')} (${esc(e.calendar)})</span></div>`).join('')||'<p class="muted">No events today.</p>';
+}
+async function addMember(){ const n=document.getElementById('mName').value.trim(); if(!n) return;
+  await api('/api/team',{body:{name:n,email:document.getElementById('mEmail').value,role:document.getElementById('mRole').value}});
+  document.getElementById('mName').value=''; document.getElementById('mEmail').value=''; load(); }
+load();
+</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Book a meeting{% endblock %}
+{% block content %}
+<h1>Book a meeting with {{ slug }}</h1>
+<p class="muted">Pick a free slot — booked meetings appear straight on the calendar. Double-booking is rejected.</p>
+<div class="card">
+  <div class="row">
+    <input id="bDate" type="date" style="max-width:200px">
+    <button onclick="loadSlots()">Show free slots</button>
+  </div>
+  <div id="slotBtns" style="margin-top:12px" class="row"></div>
+  <div id="bookForm" class="hidden" style="margin-top:12px">
+    <label>Your name</label><input id="bName" placeholder="Ada Lovelace">
+    <label>Your email</label><input id="bEmail" placeholder="ada@example.com">
+    <div class="row" style="margin-top:10px"><button onclick="book()">Confirm booking</button></div>
+  </div>
+  <div id="bookMsg" style="margin-top:10px"></div>
+</div>
+<script>
+let chosen=null;
+const slug="{{ slug }}";
+document.getElementById('bDate').value=new Date().toISOString().slice(0,10);
+async function loadSlots(){
+  const d=document.getElementById('bDate').value;
+  const r=await fetch(`/api/availability/${slug}/slots?date=${d}`).then(x=>x.json());
+  document.getElementById('slotBtns').innerHTML=r.slots.map(s=>
+    `<button class="ghost" onclick="choose('${s.start}','${s.end}',this)">${s.start}–${s.end}</button>`).join('')
+    || '<p class="muted">No free slots on that day — try another date.</p>';
+  document.getElementById('bookForm').classList.add('hidden');
+}
+function choose(s,e,btn){ chosen={start:s,end:e};
+  document.querySelectorAll('#slotBtns button').forEach(b=>b.style.outline='');
+  btn.style.outline='2px solid #4f46e5';
+  document.getElementById('bookForm').classList.remove('hidden'); }
+async function book(){
+  const name=document.getElementById('bName').value.trim(), email=document.getElementById('bEmail').value.trim();
+  if(!name||!email||!chosen) return alert('Pick a slot and fill in your name and email.');
+  const r=await fetch('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({slug, name, email, date:document.getElementById('bDate').value, start:chosen.start, end:chosen.end})});
+  const j=await r.json();
+  document.getElementById('bookMsg').innerHTML = r.ok
+    ? `<div class="notice">✅ Booked: ${chosen.start}–${chosen.end} on ${document.getElementById('bDate').value}. See you then, ${name}!</div>`
+    : `<div class="warn">⚠ ${j.error||'Booking failed.'}</div>`;
+}
+loadSlots();
+</script>
+{% endblock %}
